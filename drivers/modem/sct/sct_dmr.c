@@ -2267,15 +2267,18 @@ static bool x_play_begin(void)
 static void play_step(void);
 static void x_play_frame(const uint8_t ambe72[PLAY_FRAME_BYTES])
 {
-	if (!s.play_ring) {
-		// A loop-back play, or the DMR side's own call through the MCU: the chip takes each block as it comes
-		if (!s.play && !(s.vf == HAL_VF_CODEC && s.running && s.tx == TX_IDLE))
+	if (!s.play_ring && !s.play) {
+		// The DMR side's own call through the MCU (no play_begin session): the chip takes each block as it comes
+		if (!(s.vf == HAL_VF_CODEC && s.running && s.tx == TX_IDLE))
 			return;
 		memcpy(&s.play_buf[s.play_n * PLAY_FRAME_BYTES], ambe72, PLAY_FRAME_BYTES);
 		if (++s.play_n == PLAY_FRAMES)
 			play_block(false);
 		return;
 	}
+	// A play_begin session, ring or not: hold the frames and release one block per VF_BLOCK_MS (play_step). A bursty
+	// source (YSF: five frames per 100 ms) then still feeds the chip's two 80 ms buffers steadily; sending each block as
+	// its frames arrived (the old non-ring path) left the chip short between bursts and wobbled the audio at the burst rate
 	if (s.play_closing)
 		return;
 	if (s.play_n == PLAY_Q) {	// the oldest goes
@@ -2327,12 +2330,14 @@ static void play_pad_block(void)
 	play_block(false);
 }
 
-// A ring play reads its blocks from two buffers in turn, and a block written over the one playing garbles both.
-// Frames are held and go one block per VF_BLOCK_MS, timed by the chip's report of each block it starts (play_sync).
-// The end drains what is held, padded with silence, then one silent block while the last one plays
+// A play reads its blocks from two buffers in turn, and a block written over the one playing garbles both. Frames are
+// held and go one block per VF_BLOCK_MS: a ring play times each by the chip's report of the block it starts (play_sync),
+// a non-ring play gets no report, so the VF_BLOCK_MS timer below drives it. Either way a bursty source (YSF: five frames
+// per 100 ms) feeds the chip's two 80 ms buffers steadily. The end drains what is held, padded with silence, then one
+// silent block while the last one plays
 static void play_step(void)
 {
-	if (!s.play || !s.play_ring)
+	if (!s.play)
 		return;
 	if (!s.play_paced) {
 		if (s.play_n < PLAY_START && !(s.play_closing && s.play_n != 0)) {
@@ -2398,14 +2403,7 @@ static void x_play_end(void)
 {
 	if (!s.play || s.play_closing)
 		return;
-	if (!s.play_ring) {
-		s.play = false;
-		if (s.play_n != 0)
-			play_pad_block();
-		play_end_send();
-		return;
-	}
-	s.play_closing = true;
+	s.play_closing = true;	// ring and non-ring both drain what is held through play_step, padded with silence
 	play_step();
 }
 
