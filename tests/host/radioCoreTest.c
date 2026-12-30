@@ -4029,6 +4029,15 @@ static void test_persist(void)
 	settings_end(now);
 	boot();
 
+#if CONFIG_DMR
+	// The VFO's DMR timeslot (Settings > Talk & listen and a side key, UI_SET_TIMESLOT): kept in vfo_ts, so it is
+	// read back after a reboot. 1 or 2 only
+	CHECK(ui_svc_setting_set(UI_SET_TIMESLOT, 2) && ui_svc_setting_get(UI_SET_TIMESLOT) == 2);
+	boot();
+	CHECK(ui_svc_setting_get(UI_SET_TIMESLOT) == 2);
+	CHECK(ui_svc_setting_set(UI_SET_TIMESLOT, 1) && ui_svc_setting_get(UI_SET_TIMESLOT) == 1);
+#endif
+
 	// Power off: nothing to deregister, so the radio core is done at once
 	req(RREQ_POWER_OFF, 0);
 	run(50);

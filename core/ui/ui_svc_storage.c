@@ -290,6 +290,12 @@ static __attribute__((noinline)) int32_t setting_get_flash(uint8_t id)
 		uint32_t step = SETTINGS_FIELD(vfo_step_hz);
 		return step >= 1000u && step <= 1000000u ? (int32_t)(step / 10u) : 0;
 	}
+#if CONFIG_DMR
+	case UI_SET_TIMESLOT: {
+		uint8_t ts = SETTINGS_FIELD(vfo_ts);	// the talk target shares the byte, so mask it as settings_vfo_ts does
+		return (ts & 3u) == 2u ? 2 : 1;
+	}
+#endif
 #if CONFIG_DUAL_WATCH
 	case UI_SET_DUAL_B: {
 		uint16_t dual_b = SETTINGS_FIELD(dual_b);
@@ -787,6 +793,13 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
 #endif
 	case UI_SET_VFO_STEP:
 		return true;	// ui_svc_apply hands it to the radio core, which saves it
+#if CONFIG_DMR
+	case UI_SET_TIMESLOT:
+		st = settings_begin();
+		st->vfo_ts = (uint8_t)((st->vfo_ts & 0xFCu) | (value == 2 ? 2u : 1u));	// keep the talk-target bits (bits 2-7)
+		settings_end(hal_millis());
+		return true;	// ui_svc_apply also applies it at once, live (radio_req_dmr_timeslot)
+#endif
 #if CONFIG_DUAL_WATCH
 	case UI_SET_DUAL_B:
 		st = settings_begin();
