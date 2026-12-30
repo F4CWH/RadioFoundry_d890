@@ -6919,6 +6919,9 @@ static const int16_t v_keyfn_press[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_MONITO
 #if CONFIG_YSF
 					 KEYFN_YSF_ROOMS,
 #endif
+#if CONFIG_DMR
+					 KEYFN_TIMESLOT,
+#endif
 };
 static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN_VALUE_NOTHING, "Nothing"),
 	TRN(KEYFN_VALUE_MONITOR, "Monitor"), TRN(KEYFN_VALUE_TALK_TARGET, "Talk target"),
@@ -6945,6 +6948,9 @@ static const tr_id_t n_keyfn_press[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYF
 #if CONFIG_YSF
 					     TRN(WX_TITLE, "Rooms"),
 #endif
+#if CONFIG_DMR
+					     TRN(LABEL_TIMESLOT, "Timeslot"),
+#endif
 };
 static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TARGET, KEYFN_POWER, KEYFN_ZONE_UP,
 					KEYFN_ZONE_DOWN, KEYFN_SCAN, KEYFN_SCAN_SKIP, KEYFN_MONITOR_TOGGLE,
@@ -6964,6 +6970,9 @@ static const int16_t v_keyfn_hold[] = { KEYFN_DEFAULT, KEYFN_NONE, KEYFN_TALK_TA
 #endif
 #if CONFIG_YSF
 					KEYFN_YSF_ROOMS,
+#endif
+#if CONFIG_DMR
+					KEYFN_TIMESLOT,
 #endif
 };
 static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN_VALUE_NOTHING, "Nothing"),
@@ -6989,6 +6998,9 @@ static const tr_id_t n_keyfn_hold[] = { TRN(VALUE_DEFAULT, "Default"), TRN(KEYFN
 #endif
 #if CONFIG_YSF
 					    TRN(WX_TITLE, "Rooms"),
+#endif
+#if CONFIG_DMR
+					    TRN(LABEL_TIMESLOT, "Timeslot"),
 #endif
 };
 #endif
@@ -7064,6 +7076,11 @@ static const int16_t v_ptype[] = { 0, 1, 2 };	// dmrPrivacyType_t
 static const tr_id_t n_ptype[] = { TRN(VALUE_OFF, "Off"), TRN(SET_VALUE_KEY_TYPE_8_BIT,
 	TEXT_ALT_OPEN "8-bit (1-255)" TEXT_ALT_NEXT "8-bit" TEXT_ALT_CLOSE),
 	TRN(SET_VALUE_KEY_TYPE_16_BIT, TEXT_ALT_OPEN "16-bit (0-65535)" TEXT_ALT_NEXT "16-bit" TEXT_ALT_CLOSE) };
+#endif
+
+#if CONFIG_DMR
+static const int16_t v_timeslot[] = { 1, 2 };	// settings_vfo_ts
+static const tr_id_t n_timeslot[] = { TRX(SET_VALUE_TIMESLOT_1, "1"), TRX(SET_VALUE_TIMESLOT_2, "2") };
 #endif
 
 #if CONFIG_SIG_TONES
@@ -7152,6 +7169,11 @@ static const set_item_t s_talk[] = {
 	// The range is the board's levels (set_range): 15 only sizes the row
 	NUMBER(TRN(SET_LABEL_DEFAULT_POWER, "Default power"), "transmit TX power level watts master",
 		UI_SET_MASTER_POWER, 0, 15, 1, NULL),
+#if CONFIG_DMR
+	// The VFO's DMR timeslot, transmit and listen (a channel keeps its own, in the channel editor)
+	LIST(TRN(LABEL_TIMESLOT, "Timeslot"), "DMR TS1 TS2 slot transmit listen receive VFO",
+		UI_SET_TIMESLOT, v_timeslot, n_timeslot),
+#endif
 #if CONFIG_VFO
 	LIST(TRN(SET_LABEL_VFO_STEP, "VFO step"), "frequency tuning channel spacing", UI_SET_VFO_STEP, v_step, n_step),
 #endif

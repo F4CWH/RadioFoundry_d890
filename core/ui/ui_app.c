@@ -2517,6 +2517,22 @@ void ui_app_key(const input_event_t *ev)
 			ui_toast(ui_st.label_first ? TR(SET_LABEL_TG_NAME_FIRST, "Talkgroup name first") :
 				TR(HOME_TOAST_TG_NUMBER_FIRST, "Talkgroup number first"));
 			return;
+		case ACT_TIMESLOT: {
+			// Flip TS1 / TS2 for now, as quick tile Timeslot does; a press and a long press do the same
+			uint8_t ts = view->dmr.ts ? view->dmr.ts : view->ch.timeslot;
+#if CONFIG_SFR
+			if (sfrRoleIsUser(view->dmr.sfr_role)) {
+				ui_toast(TR(QUICK_WHY_TIMESLOT_SFR, "The SFR role sets the timeslot"));
+				return;
+			}
+#endif
+			if (ui_svc_dmr_timeslot(ts == 2 ? 1 : 2))
+				ui_toast(view->vfo ? (ts == 2 ? TR(QUICK_TOAST_TIMESLOT_1, "Timeslot 1") :
+					TR(QUICK_TOAST_TIMESLOT_2, "Timeslot 2")) :
+					ts == 2 ? TR(QUICK_TOAST_TIMESLOT_1_FOR_NOW, "Timeslot 1 for now") :
+						TR(QUICK_TOAST_TIMESLOT_2_FOR_NOW, "Timeslot 2 for now"));
+			return;
+		}
 #endif
 		case ACT_VOLUME:
 			if (!(ui_svc_features() & UI_FEAT_VOLUME))
