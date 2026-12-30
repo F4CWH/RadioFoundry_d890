@@ -2063,7 +2063,9 @@ static void test_enter_leave(void)
 	CHECK(enters == 6);
 	memset(f, 0x11, sizeof(f));
 	m->play_frame(f);
-	m->play_end();
+	m->play_end();		// a non-ring play drains over the poll (its silent tail), so run the poll out before it leaves
+	for (uint32_t ms = fake_now, end = fake_now + 400; ms <= end; ms += 40)
+		sct_dmr_poll(ms);
 	CHECK(leaves == 3);
 	enter_ok = false;
 	nsent = 0;
@@ -6371,7 +6373,7 @@ static void test_play(void)
 	static const uint8_t io_in[] = { SCT_F_VOCODER_IO_SET, 0x08 }, io_off[] = { SCT_F_VOCODER_IO_SET, 0x00 };
 	static const uint8_t idle[] = { SCT_F_WORK_MODE, 0, 0, 0 };
 	static const uint8_t sil[9] = { 0xB9, 0xE8, 0x81, 0x52, 0x61, 0x73, 0x00, 0x2A, 0x6B };
-	uint8_t f[9], blk[2 + 36];
+	uint8_t f[9];
 	sct_dmr_stats_t st;
 
 	sct_dmr_init(&port);
@@ -6379,27 +6381,43 @@ static void test_play(void)
 	CHECK(m->play_begin != NULL && m->play_begin());
 	CHECK(nsent == 3 && pkt_is(0, SCT_TYPE_DMR, setup, sizeof(setup)) && pkt_is(1, SCT_TYPE_DMR, loop, sizeof(loop)) &&
 	      pkt_is(2, SCT_TYPE_CONTROL, io_in, sizeof(io_in)));
+
+	// A non-ring play paces like the ring one, only with no chip report: the frames are held (a jitter buffer) and a
+	// block goes per VF_BLOCK_MS on the poll clock, not one the moment its four frames arrive. Holding then pacing a
+	// bursty mode's frame groups (YSF: five frames per 100 ms) keeps the chip's two 80 ms buffers fed; sending each
+	// block as its frames arrived starved them between groups and wobbled the audio (see play_step). The frames here
+	// carry a rising byte so each block's order shows. PLAY_START is 12 frames, VF_BLOCK_MS 80 ms.
 	nsent = 0;
-	blk[0] = SCT_F_CHAN_D;
-	blk[1] = 36;
-	for (uint8_t i = 0; i < 6; i++) {
+	uint32_t t = 1000;
+	sct_dmr_poll(t);
+	for (uint8_t i = 0; i < 11; i++) {	// fewer than PLAY_START held: nothing goes yet
 		memset(f, 0x10 + i, sizeof(f));
 		m->play_frame(f);
-		if (i < 4)
-			memcpy(&blk[2 + 9 * i], f, 9);
-		CHECK(nsent == (i < 3 ? 0 : 1));
 	}
-	CHECK(pkt_is(0, SCT_TYPE_CONTROL, blk, sizeof(blk)));
+	CHECK(nsent == 0);
+	memset(f, 0x1B, sizeof(f));
+	m->play_frame(f);	// the twelfth frame fills both buffers at once: two blocks, the frames in order
+	CHECK(nsent == 2 && chan_d_sent(0) != NULL && chan_d_sent(0)[0] == 0x10 && chan_d_sent(0)[27] == 0x13 &&
+	      chan_d_sent(1) != NULL && chan_d_sent(1)[0] == 0x14 && chan_d_sent(1)[27] == 0x17);
 	nsent = 0;
-	m->play_end();
-	memset(&blk[2], 0x14, 9);
-	memset(&blk[11], 0x15, 9);
-	memcpy(&blk[20], sil, 9);
-	memcpy(&blk[29], sil, 9);
-	CHECK(nsent == 3 && pkt_is(0, SCT_TYPE_CONTROL, blk, sizeof(blk)) &&
-	      pkt_is(1, SCT_TYPE_CONTROL, io_off, sizeof(io_off)) && pkt_is(2, SCT_TYPE_DMR, idle, sizeof(idle)));
+	sct_dmr_poll(t + 60);	// before the next block is due
+	CHECK(nsent == 0);
+	sct_dmr_poll(t + 120);	// due: the third block, the four frames still held, in order
+	CHECK(nsent == 1 && chan_d_sent(0) != NULL && chan_d_sent(0)[0] == 0x18 && chan_d_sent(0)[27] == 0x1B);
 	sct_dmr_get_stats(&st);
-	CHECK(st.play_blocks == 2);
+	CHECK(st.play_blocks == 3 && st.play_late == 0);
+	nsent = 0;
+	sct_dmr_poll(t + 200);	// no frames left: silence fills the turn's block and play_late counts the starve
+	CHECK(nsent == 1 && chan_d_sent(0) != NULL && chan_d_sent(0)[0] == sil[0]);
+	sct_dmr_get_stats(&st);
+	CHECK(st.play_late == 1);
+
+	nsent = 0;
+	m->play_end();		// the drain: a silent tail block while the last plays, then the I/O off and the idle mode
+	sct_dmr_poll(t + 280);
+	sct_dmr_poll(t + 360);
+	CHECK(nsent == 3 && chan_d_sent(0) != NULL && chan_d_sent(0)[0] == sil[0] &&
+	      pkt_is(1, SCT_TYPE_CONTROL, io_off, sizeof(io_off)) && pkt_is(2, SCT_TYPE_DMR, idle, sizeof(idle)));
 	nsent = 0;
 	m->play_frame(f);	// ended: nothing more goes
 	m->play_end();
@@ -7311,14 +7329,18 @@ static void test_play_ring(void)
 		sct_dmr_poll(t + ms);
 	sct_dmr_get_stats(&st);
 	CHECK(!sct_dmr_playing() && st.play_lost == 0 && st.play_late == 0);
-	// A later loop-back play's blocks carry no ring words
+	// A later loop-back play is paced like the ring play -- PLAY_START frames are held, then play_step releases a
+	// block -- but its blocks carry no ring words (play_block adds those only for a ring play)
 	CHECK(sct_dmr_raw_rx(false, 0));
 	CHECK(m->play_begin());
 	nsent = 0;
-	for (uint8_t i = 0; i < 4; i++)
+	for (uint8_t i = 0; i < 12; i++)	// PLAY_START: the fill reached, play_step (run from play_frame) releases the opening
 		m->play_frame(f);
-	CHECK(nsent == 1 && sent[0].pkt[4] == 38 && sent[0].pkt[6] == SCT_F_CHAN_D);
+	CHECK(nsent >= 1 && sent[0].pkt[4] == 38 && sent[0].pkt[6] == SCT_F_CHAN_D);
 	m->play_end();
+	for (uint32_t ms = 10400; ms < 10800; ms++)
+		sct_dmr_poll(ms);
+	CHECK(!sct_dmr_playing());
 	CHECK(sct_dmr_raw_rx(true, 2));
 	// The ring stopped first: the play's end leaves the chip idle
 	CHECK(m->play_begin());
