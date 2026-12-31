@@ -1013,6 +1013,10 @@ Air band receive (108-137 MHz, AM) and FM broadcast receive (76-108 MHz)
 ([Air band and FM broadcast](07-channels-zones-vfo.md#air-band-and-fm-broadcast)) are built in but not checked on the
 radio yet. Stereo isn't supported.
 
+Receive reaches past the transmit bands: 136-180 MHz and 380-520 MHz. Transmit still stays in 136-174 and 400-480 MHz.
+The widened edges are receive only and not yet checked on the radio; the receiver may hear less well toward the ends,
+where its front end rolls off.
+
 ### Installing on the AT-D890UV
 
 The radio's own update mode takes the image over the radio's USB cable. The radio's loader stays, so the original firmware
