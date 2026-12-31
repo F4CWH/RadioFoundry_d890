@@ -43,7 +43,10 @@
 
 static const band_t bands[] = {
 	{ 136000000, 174000000, true },
+	{ 174000000, 180000000, false },	// VHF receive extension; transmit stays 136-174
 	{ 400000000, 480000000, true },
+	{ 380000000, 400000000, false },	// UHF receive extension below the transmit band
+	{ 480000000, 520000000, false },	// UHF receive extension above it; transmit stays 400-480
 #if CONFIG_AM_RX
 	{ 108000000, 136000000, false },	// the air band, AM receive only
 #endif
