@@ -101,6 +101,13 @@ static void test_allowed(void)
 	CHECK(KEYFN_TONE_BURST == 18);
 	CHECK(keyassign_allowed(KEYFN_TONE_BURST, false) && !keyassign_allowed(KEYFN_TONE_BURST, true));
 	CHECK(!keyassign_allowed(KEYFN_COUNT, false));
+#if CONFIG_DMR
+	// Timeslot works as a press and as a long press, and sends the timeslot action
+	CHECK(keyassign_allowed(KEYFN_TIMESLOT, false) && keyassign_allowed(KEYFN_TIMESLOT, true));
+	CHECK(keyassign_action(KEYFN_TIMESLOT) == ACT_TIMESLOT);
+#else
+	CHECK(!keyassign_allowed(KEYFN_TIMESLOT, false) && !keyassign_allowed(KEYFN_TIMESLOT, true));
+#endif
 	// Emergency on a press would go off by accident; monitor on a long press can't be held
 	keyassign_set(s, 0, false, KEYFN_EMERGENCY);
 	keyassign_set(s, 0, true, KEYFN_MONITOR);
@@ -160,7 +167,7 @@ static void test_toggles(void)
 	CHECK(KEYFN_DEFAULT == 0 && KEYFN_NONE == 1 && KEYFN_MONITOR == 2 && KEYFN_TALK_TARGET == 3 &&
 	      KEYFN_POWER == 4 && KEYFN_ZONE_UP == 5 && KEYFN_ZONE_DOWN == 6 && KEYFN_SCAN == 7 && KEYFN_EMERGENCY == 8);
 	CHECK(KEYFN_HEAR_ALL == 9 && KEYFN_MONITOR_LATCH == 10 && KEYFN_SCAN_SKIP == 20 && KEYFN_MONITOR_TOGGLE == 21 &&
-	      KEYFN_SPLIT == 22 && KEYFN_YSF_ROOMS == 23 && KEYFN_COUNT == 24);
+	      KEYFN_SPLIT == 22 && KEYFN_YSF_ROOMS == 23 && KEYFN_TIMESLOT == 24 && KEYFN_COUNT == 25);
 	for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
 		uint16_t s[KEYASSIGN_SLOTS] = { 0 };
 		CHECK(t[i].fn == t[i].value);

@@ -550,6 +550,9 @@ void ui_svc_apply(uint8_t id, int32_t value)
 		return;
 #endif
 #if CONFIG_DMR
+	case UI_SET_TIMESLOT:		// the VFO default is saved in ui_svc_storage.c; apply it now as a timeslot-for-now
+		radio_req_dmr_timeslot(value == 2 ? 2u : 1u);
+		return;
 	case UI_SET_MIC_AGC:
 	case UI_SET_NOISE_REDUCTION: {	// tone frames stay on (no setting)
 		bool nr = (id == UI_SET_NOISE_REDUCTION ? value : ui_svc_setting_get(UI_SET_NOISE_REDUCTION)) != 0;
