@@ -524,6 +524,10 @@ typedef enum {
 	// The fixed position's altitude in meters, POSITION_ALT_NONE = not set (Settings > Location > Fixed position;
 	// position_cfg_t.fix_alt_m). Satellite passes need it
 	UI_SET_POS_FIXED_ALT,
+	// The VFO's DMR timeslot, 1 or 2 (Settings > Talk & listen and a side key, CONFIG_DMR; settings_t.vfo_ts). The
+	// slot a VFO DMR call transmits and listens on; applied at once as a timeslot-for-now (radio_req_dmr_timeslot).
+	// A channel keeps its own timeslot (the channel editor); digital monitor still hears both slots
+	UI_SET_TIMESLOT,
 	UI_SET_COUNT
 } ui_setting_t;
 
