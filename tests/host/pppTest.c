@@ -892,9 +892,9 @@ static void test_renegotiate(void)
 }
 
 // The USB network adapter a board wires under the PPP netif (hostlink_ppp_set_usb). With PPP idle the wrapper must
-// delegate the personality switch and the link's state to it; a board that forgets to wire it (the d890 regression:
-// board_init never called hostlink_ppp_set_usb) leaves select() a silent no-op, so the USB personality never changes
-// and network mode is never entered. With PPP running, PPP owns the link and the adapter is left untouched.
+// delegate the personality switch and the link's state to it; a board whose board_init forgets to wire it leaves
+// select() a silent no-op, so the USB personality never changes and network mode is never entered (the regression
+// this guards). With PPP running, PPP owns the link and the adapter is left untouched.
 static int under_select_calls, under_tick_calls;
 static bool under_select_arg, under_selected_v, under_up_v;
 static bool under_select(bool network) { under_select_calls++; under_select_arg = network; return true; }
@@ -916,7 +916,7 @@ static void test_usb_under_ppp(void)
 	ppp_down();
 	CHECK(!ppp_running());
 
-	// Unwired: the d890 bug. select() does nothing and fails, and with PPP idle the link looks down
+	// Unwired (a board_init that forgot the setter): select() does nothing and fails, and with PPP idle the link looks down
 	hostlink_ppp_set_usb(NULL);
 	under_select_calls = 0;
 	CHECK(!board.netif->select(true));	// a silent no-op: the USB personality never switches
