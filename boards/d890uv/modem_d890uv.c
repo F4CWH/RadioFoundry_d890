@@ -71,20 +71,22 @@ static sct_spi_t link;	// its bus and lines from pins (d890uv_modem_init)
 // none of them
 #define SETUP_CODEC		4	// the internal codec
 #define SETUP_VOCODER		4
-static const uint8_t spk_gain[2] = { 0x1F, 0x40 };
+static const uint8_t spk_gain[2] = { 0x18, 0xD0 };	// digital speaker gain (Q4.11, 2048 = 0 dB): +9.8 dB; was 0x1F40 (+11.8 dB), DMR receive a bit hot
 // The DMR vocoder's microphone gain (Q4.11, 2048 = 0 dB): +22.8 dB puts DMR speech within 4 dB of FM's level; at
 // +3.3 dB it was 22 dB under FM
 static const uint8_t mic_gain[2] = { 0x6E, 0x8C };
 static const uint8_t voc_analog = 0x10, voc_dmr = 0x0C;
 // The internal codec's registers (reg, value): its input path before the vocoder starts, its levels after the gains
 static const uint8_t codec_before[][2] = { { 0x0B, 0x02 }, { 0x0B, 0x82 }, { 0x11, 0x00 } };
-// The microphone's gain register: its PGA in 0.5 dB codes, 0x00-0x2D (0x2E mutes; bit 6, a 20 dB boost, never set).
+// The microphone's gain register: its PGA in 0.5 dB codes, 0x00-0x2D (0x2E mutes; bit 6 is a 20 dB boost, set for FM).
 // The digital modes' level and FM's (d890uv_modem_fm_tx), each moved by the Mic gain setting (d890uv_modem_mic_gain)
 #define CODEC_MIC_GAIN	0x10u
-// At Mic gain 5, nominal speech (ITU-T P.64, 89 dB SPL at 25 mm): digital modes -19 dBov active, peaks -6 dBFS;
-// FM peaks (99 %) at 66 % of 2.5 kHz, so louder talkers reach the limiter, not clipping
+// At Mic gain 5, nominal speech (ITU-T P.64, 89 dB SPL at 25 mm): digital modes -19 dBov active, peaks -6 dBFS.
+// FM mic was far too quiet; the PGA tops out at +11 dB over the hardware's 0x17, so FM adds the 20 dB boost (bit 6)
+// on top of the PGA for +30 dB net, the FM limiter catching louder talkers
 #define MIC_GAIN_DMR	0x0Du
-#define MIC_GAIN_FM	0x17u
+#define MIC_BOOST	0x40u	// codec mic 20 dB boost (bit 6); OR'd in after the PGA clamp (MIC_CODE_MAX)
+#define MIC_GAIN_FM	0x2Bu	// +21.5 dB PGA (near the 0x2D top); with MIC_BOOST that is +30 dB over 0x17. The Mic gain setting moves the PGA part
 #define MIC_CODE_MAX	0x2Du	// +22.5 dB, the PGA's top
 static const uint8_t codec_after[][2] = { { 0x08, 0x00 }, { 0x09, 0x00 }, { 0x11, 0x00 }, { 0x08, 0x00 }, { 0x0F, 0x90 },
 					   { CODEC_MIC_GAIN, MIC_GAIN_DMR } };
@@ -159,7 +161,7 @@ bool d890uv_modem_fm_tx(bool on)
 		ok = sct_board_field_io(SCT_TYPE_CONTROL, SCT_F_VOCODER_SEL, &voc_dmr, 1, false, NULL, 0) == 0 && ok;
 		return sct_board_field_io(SCT_TYPE_CODEC, CODEC_MIC_GAIN, &g, 1, false, NULL, 0) == 0 && ok;
 	}
-	uint8_t g = mic_code(MIC_GAIN_FM);
+	uint8_t g = (uint8_t)(mic_code(MIC_GAIN_FM) | MIC_BOOST);	// FM adds the 20 dB boost the PGA clamp cannot reach
 	const struct {
 		uint8_t type, id, n;
 		const uint8_t *d;

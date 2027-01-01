@@ -135,7 +135,7 @@ static bool chip_ok[2];
 // 0x44 low nibble: the receive voice gain, about 0.5 dB a step. FM matches the digital modes; wide sits lower for
 // its doubled deviation
 #define R44_RX		0x1490u
-#define R44_FM_NARROW	0x149Fu
+#define R44_FM_NARROW	0x149Du	// 0x149F less 1 dB (low nibble, receive voice gain ~0.5 dB a step): NFM receive midpoint
 #define R44_FM_WIDE	0x1491u
 #define TRX_PRE { 0x41, 0x711A }, { 0x42, 0x4A61 }, { 0x44, R44_RX }, { 0x45, 0x8874 }, { 0x46, 0x006E }
 static const rfbus_regval_t trx_pre[] = { STEPS_40, TRX_PRE };
@@ -812,8 +812,8 @@ static void tx_lines(wx4818n_t *c, bool uhf)
 static void audio_route(void);
 
 // A host audio session (USRP) reads FM from PC0, whose ADC range ends near 0.6 kHz deviation under FM's matched words.
-// The digital receive words with 0x30 bit 4 clear take it 21.6 dB lower, linear past 5 kHz. The speaker gets the same
-// drop, which is fine: a host session and the speaker never play together
+// The digital receive words with 0x30 bit 4 clear take it 21.6 dB lower, linear past 5 kHz. The speaker takes that
+// lower level too: at full level FM receive was far louder than the digital modes; a host session drops the same way
 #if CONFIG_NET_USRP
 static volatile bool host_level;	// set by the stream task
 static bool host_level_set;		// what the chip has: the radio task writes the words (status)
@@ -829,7 +829,7 @@ static void fm_rx_words(wx4818n_t *c, bool wide)
 	host_level_set = h;
 #endif
 	rfbus_write(c->bus, 0x48, h ? WX4818N_R48_WIDE : WX4818N_R48_NARROW);
-	wx4818n_enables(c, (wide ? R30_FM_WIDE : R30_FM_NARROW) & (h ? ~R30_FM_HOST_OFF : 0xFFFFu));
+	wx4818n_enables(c, (wide ? R30_FM_WIDE : R30_FM_NARROW) & ~R30_FM_HOST_OFF);	// 21.6 dB lower for the speaker too
 	rfbus_write(c->bus, 0x44, h ? R44_RX : wide ? R44_FM_WIDE : R44_FM_NARROW);
 }
 
@@ -897,7 +897,7 @@ static void audio(bool on);
 #define R10_MIC_NARROW	0xA3A3u
 #define R10_MIC_WIDE	0xA391u
 #define R11_MIC		0x0000u
-#define R18_MIC		0x0068u
+#define R18_MIC		0x2068u	// bit 13 takes the voice around the band-limiting voice filters: a fuller, wider ("larger") audio shape
 // An air transmission: PB9 into the modulator with the line words (WX4818N_R1x_LINE) from the key-up; drive two
 // coarse steps up (the line stays linear)
 #define AIR_DRIVE_STEP	0x0200u
