@@ -891,6 +891,64 @@ static void test_renegotiate(void)
 	CHECK(expect(IPCP, CONF_REQ, &id, d, &n));
 }
 
+// The USB network adapter a board wires under the PPP netif (hostlink_ppp_set_usb). With PPP idle the wrapper must
+// delegate the personality switch and the link's state to it; a board that forgets to wire it (the d890 regression:
+// board_init never called hostlink_ppp_set_usb) leaves select() a silent no-op, so the USB personality never changes
+// and network mode is never entered. With PPP running, PPP owns the link and the adapter is left untouched.
+static int under_select_calls, under_tick_calls;
+static bool under_select_arg, under_selected_v, under_up_v;
+static bool under_select(bool network) { under_select_calls++; under_select_arg = network; return true; }
+static bool under_selected(void) { return under_selected_v; }
+static bool under_up(void) { return under_up_v; }
+static bool under_send(const uint8_t *f, int length) { (void)f; (void)length; return true; }
+static int under_receive(uint8_t *buf, int max) { (void)buf; (void)max; return 7; }
+static void under_tick(uint32_t now) { (void)now; under_tick_calls++; }
+static void under_macs(uint8_t host[6], uint8_t radio[6]) { memset(host, 0xA1, 6); memset(radio, 0xB2, 6); }
+static const hal_netif_t under = {
+	.select = under_select, .selected = under_selected, .up = under_up, .send = under_send,
+	.receive = under_receive, .tick = under_tick, .macs = under_macs, .frame_max = 1500,
+};
+
+static void test_usb_under_ppp(void)
+{
+	uint8_t host[6], radio[6], buf[8];
+
+	ppp_down();
+	CHECK(!ppp_running());
+
+	// Unwired: the d890 bug. select() does nothing and fails, and with PPP idle the link looks down
+	hostlink_ppp_set_usb(NULL);
+	under_select_calls = 0;
+	CHECK(!board.netif->select(true));	// a silent no-op: the USB personality never switches
+	CHECK(under_select_calls == 0);
+	CHECK(!board.netif->selected() && !board.netif->up());
+
+	// Wired (as board_init must): the wrapper delegates to the adapter while PPP is idle
+	hostlink_ppp_set_usb(&under);
+	under_select_calls = under_tick_calls = 0;
+	under_selected_v = under_up_v = false;
+	CHECK(board.netif->select(true) && (under_select_calls == 1) && under_select_arg);
+	under_selected_v = under_up_v = true;
+	CHECK(board.netif->selected() && board.netif->up());
+	CHECK(board.netif->receive(buf, sizeof(buf)) == 7);
+	board.netif->tick(now_ms);
+	CHECK(under_tick_calls == 1);
+	board.netif->macs(host, radio);
+	CHECK((host[0] == 0xA1) && (radio[0] == 0xB2));
+
+	// PPP running owns the link: the adapter is not ticked or read, and the link is up from PPP itself
+	open_link();
+	under_tick_calls = 0;
+	CHECK(ppp_running() && board.netif->up() && board.netif->selected());
+	CHECK(board.netif->receive(buf, sizeof(buf)) == 0);	// PPP delivers through the gateway, not here
+	board.netif->tick(now_ms);
+	CHECK(under_tick_calls == 0);
+
+	// Back to the file's default (usb unset) for the fuzz loop
+	ppp_down();
+	hostlink_ppp_set_usb(NULL);
+}
+
 // ---- fuzz ----
 
 static void check_output(void)
@@ -1051,6 +1109,7 @@ int main(void)
 	test_terminate();
 	test_leaving();
 	test_renegotiate();
+	test_usb_under_ppp();
 	test_fuzz();
 
 	free(rxbuf);

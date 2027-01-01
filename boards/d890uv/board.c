@@ -185,7 +185,7 @@ const board_t board = {
 #if CONFIG_USB
 	.host_port = &usb_cdc_stream,	// the debug link and CPS on the USB serial port
 #if CONFIG_NET_PPP
-	.netif = &hostlink_ppp_netif,	// PPP on the USB serial port
+	.netif = &hostlink_ppp_netif,	// PPP on the USB serial port, the network adapter under it (board_init)
 #elif CONFIG_USB_NETWORK
 	.netif = &usb_ncm_netif,	// the USB network adapter: UDP serial, the IP gateway, KISS over TCP, HTTP
 #endif
@@ -249,6 +249,9 @@ void board_init(void)
 	d890uv_optb_init();
 #endif
 	d890uv_nand_init();	// the core's storage (board.flash) mounts in core/app once the boot splash is up
+#if CONFIG_NET_PPP && CONFIG_USB_NETWORK
+	hostlink_ppp_set_usb(&usb_ncm_netif);	// the CDC-NCM adapter under the PPP netif, so the USB personality switch works
+#endif
 #if CONFIG_GPS
 	d890uv_gps_init();
 #endif
